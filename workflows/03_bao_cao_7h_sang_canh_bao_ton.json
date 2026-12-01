@@ -1,0 +1,123 @@
+{
+  "name": "03 - Bao Cao Doanh Thu 7h Sang + Canh Bao Het Hang Tu Dong",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "wf3-cron-7am",
+      "name": "Lich 07:00 sang hang ngay",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHOP_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "DonHang_KhachHang",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "wf3-read-orders",
+      "name": "Doc So Don Hang",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [260, -80],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets Shop Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHOP_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "SanPham_BangGia",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "wf3-read-stock",
+      "name": "Doc Ton Kho San Pham",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [260, 120],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets Shop Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const orders = $('Doc So Don Hang').all().map(i => i.json);\nconst products = $('Doc Ton Kho San Pham').all().map(i => i.json);\n\nconst now = new Date();\nconst vnYesterday = new Date(now.getTime() + 7 * 3600000 - 86400000).toISOString().slice(0, 10);\n\nlet yCount = 0;\nlet yRevenue = 0;\nlet pendingCount = 0;\nfor (const o of orders) {\n  const dt = String(o.Thoi_Gian || '').slice(0, 10);\n  const status = String(o.Trang_Thai || '').toUpperCase();\n  const total = Number(String(o.Tong_Tien_VND || '0').replace(/[^0-9.-]/g, '')) || 0;\n  if (dt === vnYesterday && status !== 'HUY') {\n    yCount += 1;\n    yRevenue += total;\n  }\n  if (status === 'CHO_XAC_NHAN') pendingCount += 1;\n}\n\nconst lowStock = products.filter(p => {\n  const stock = Number(p.Ton_Kho || 0);\n  const minAlert = Number(p.Nguong_Canh_Bao || 5);\n  return stock <= minAlert;\n});\n\nconst fmt = n => n.toLocaleString('vi-VN') + 'đ';\nconst lowLines = lowStock.length\n  ? lowStock.map(p => `- ${p.Ma_SP} (${p.Ten_SP}): còn ${p.Ton_Kho}`).join('\\n')\n  : '- Không có mã nào sắp hết hàng.';\n\nconst report = [\n  `📊 BÁO CÁO SHOP 07:00 (Ngày ${vnYesterday})`,\n  `• Đơn hôm qua: ${yCount} đơn — Doanh thu: ${fmt(yRevenue)}`,\n  `• Đơn đang chờ xác nhận: ${pendingCount} đơn`,\n  `⚠️ Cảnh báo tồn kho thấp (${lowStock.length} mã):`,\n  lowLines\n].join('\\n');\n\nreturn [{ json: { date: vnYesterday, orders_yesterday: yCount, revenue_yesterday: yRevenue, pending_orders: pendingCount, low_stock_count: lowStock.length, report_text: report } }];"
+      },
+      "id": "wf3-build-report",
+      "name": "Tong hop Doanh thu & Canh bao Ton kho",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [560, 20]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.OWNER_TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.report_text }}"
+      },
+      "id": "wf3-send-report",
+      "name": "Gui Bao Cao 7h Sang (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [840, 20],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Shop Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Lich 07:00 sang hang ngay": {
+      "main": [
+        [
+          { "node": "Doc So Don Hang", "type": "main", "index": 0 },
+          { "node": "Doc Ton Kho San Pham", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Doc So Don Hang": {
+      "main": [[{ "node": "Tong hop Doanh thu & Canh bao Ton kho", "type": "main", "index": 0 }]]
+    },
+    "Doc Ton Kho San Pham": {
+      "main": [[{ "node": "Tong hop Doanh thu & Canh bao Ton kho", "type": "main", "index": 0 }]]
+    },
+    "Tong hop Doanh thu & Canh bao Ton kho": {
+      "main": [[{ "node": "Gui Bao Cao 7h Sang (Telegram)", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh"
+  }
+}

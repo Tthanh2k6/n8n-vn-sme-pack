@@ -1,0 +1,228 @@
+{
+  "name": "01 - Fanpage AI CSKH 24/7 + Doc Bang Gia Sheets + Chong Trung Don",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "fanpage-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wf1-verify-get",
+      "name": "Meta Webhook Verify (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, -200]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.verify_token'] === $env.META_VERIFY_TOKEN ? $json.query['hub.challenge'] : 'INVALID_TOKEN' }}",
+        "options": {
+          "responseCode": "={{ $json.query['hub.verify_token'] === $env.META_VERIFY_TOKEN ? 200 : 403 }}"
+        }
+      },
+      "id": "wf1-verify-resp",
+      "name": "Tra loi hub.challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [260, -200]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fanpage-webhook",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "wf1-post-hook",
+      "name": "Nhan tin nhan Fanpage (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 40]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst entries = Array.isArray(body.entry) ? body.entry : [];\nconst out = [];\nfor (const entry of entries) {\n  for (const evt of (entry.messaging || [])) {\n    if (!evt.message || evt.message.is_echo) continue;\n    const mid = String(evt.message.mid || '').trim();\n    const text = String(evt.message.text || '').trim();\n    const senderId = String(evt.sender?.id || '').trim();\n    if (!mid || !text || !senderId) continue;\n    out.push({ json: { message_id: mid, sender_id: senderId, text, received_at: new Date().toISOString() } });\n  }\n}\nreturn out;"
+      },
+      "id": "wf1-parse-msg",
+      "name": "Tach message_id & bo tin echo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 40]
+    },
+    {
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nstaticData.seenMids = staticData.seenMids || {};\nconst now = Date.now();\nfor (const [k, ts] of Object.entries(staticData.seenMids)) {\n  if (now - ts > 86400000) delete staticData.seenMids[k];\n}\nconst item = $input.first().json;\nif (staticData.seenMids[item.message_id]) {\n  return [];\n}\nstaticData.seenMids[item.message_id] = now;\nreturn [{ json: item }];"
+      },
+      "id": "wf1-dedup-mid",
+      "name": "Chong trung webhook (Idempotency 24h)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 40]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHOP_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "SanPham_BangGia",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "wf1-read-catalog",
+      "name": "Doc Bang Gia & Ton Kho (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [720, 40],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets Shop Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Chong trung webhook (Idempotency 24h)').item.json.text }}",
+        "options": {
+          "systemMessage": "Bạn là nhân viên trực Fanpage của shop. Xưng 'em', gọi khách 'anh/chị', trả lời tiếng Việt ngắn gọn 1-3 câu.\nCHỈ dùng giá bán và tồn kho trong danh sách sản phẩm đọc từ Google Sheets; tuyệt đối không bịa giá hoặc khuyến mãi.\nNếu hết hàng, báo rõ và gợi ý món còn hàng tương tự.\nNếu khách hỏi giảm giá riêng, khiếu nại hoặc để lại SĐT chốt đơn, trả lời xác nhận và gắn thẻ [CHUYEN_NHAN_VIEN] ở cuối tin nhắn."
+        }
+      },
+      "id": "wf1-ai-agent",
+      "name": "AI Tu van theo Bang Gia Sheets",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [980, 40]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "wf1-gemini-llm",
+      "name": "Gemini Flash",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [920, 260],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ 'fb_' + $('Chong trung webhook (Idempotency 24h)').item.json.sender_id }}",
+        "contextWindowLength": 8
+      },
+      "id": "wf1-memory",
+      "name": "Nho hoi thoai theo Sender ID",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [1120, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/me/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{ $env.META_PAGE_ACCESS_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { id: $('Chong trung webhook (Idempotency 24h)').item.json.sender_id }, message: { text: ($json.output || '').replace('[CHUYEN_NHAN_VIEN]', '').trim() } }) }}"
+      },
+      "id": "wf1-send-fb",
+      "name": "Gui tin tra loi Fanpage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1260, 40]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $('AI Tu van theo Bang Gia Sheets').item.json.output }}",
+              "operation": "contains",
+              "value2": "[CHUYEN_NHAN_VIEN]"
+            }
+          ]
+        }
+      },
+      "id": "wf1-check-handover",
+      "name": "Kiem tra can chuyen chu shop?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1500, 40]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.OWNER_TELEGRAM_CHAT_ID }}",
+        "text": "={{ '🔔 Khách Fanpage cần chốt đơn/hỗ trợ:\\nSender: ' + $('Chong trung webhook (Idempotency 24h)').item.json.sender_id + '\\nTin nhắn: ' + $('Chong trung webhook (Idempotency 24h)').item.json.text }}"
+      },
+      "id": "wf1-alert-owner",
+      "name": "Bao Telegram chu shop ngay",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1740, -40],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Shop Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Meta Webhook Verify (GET)": {
+      "main": [[{ "node": "Tra loi hub.challenge", "type": "main", "index": 0 }]]
+    },
+    "Nhan tin nhan Fanpage (POST)": {
+      "main": [[{ "node": "Tach message_id & bo tin echo", "type": "main", "index": 0 }]]
+    },
+    "Tach message_id & bo tin echo": {
+      "main": [[{ "node": "Chong trung webhook (Idempotency 24h)", "type": "main", "index": 0 }]]
+    },
+    "Chong trung webhook (Idempotency 24h)": {
+      "main": [[{ "node": "Doc Bang Gia & Ton Kho (Sheets)", "type": "main", "index": 0 }]]
+    },
+    "Doc Bang Gia & Ton Kho (Sheets)": {
+      "main": [[{ "node": "AI Tu van theo Bang Gia Sheets", "type": "main", "index": 0 }]]
+    },
+    "Gemini Flash": {
+      "ai_languageModel": [[{ "node": "AI Tu van theo Bang Gia Sheets", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Nho hoi thoai theo Sender ID": {
+      "ai_memory": [[{ "node": "AI Tu van theo Bang Gia Sheets", "type": "ai_memory", "index": 0 }]]
+    },
+    "AI Tu van theo Bang Gia Sheets": {
+      "main": [[{ "node": "Gui tin tra loi Fanpage", "type": "main", "index": 0 }]]
+    },
+    "Gui tin tra loi Fanpage": {
+      "main": [[{ "node": "Kiem tra can chuyen chu shop?", "type": "main", "index": 0 }]]
+    },
+    "Kiem tra can chuyen chu shop?": {
+      "main": [[{ "node": "Bao Telegram chu shop ngay", "type": "main", "index": 0 }], []]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh"
+  }
+}
