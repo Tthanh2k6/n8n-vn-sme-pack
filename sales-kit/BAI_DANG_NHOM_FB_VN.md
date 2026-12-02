@@ -24,13 +24,13 @@ Mình có gói sẵn 3 file JSON với 3 file CSV mẫu (`SanPham_BangGia`, `Don
 
 ---
 
-## Bài 2 — Đăng nhóm *Chủ Shop / Spa / Homestay* (Góc nỗi đau mất khách ca đêm 21h–7h)
+## Bài 2 — Đăng nhóm *Chủ Shop / Spa / Homestay* (Góc nỗi đau mất khách ca đêm 21h–7h, 0 từ kỹ thuật)
 
-Nhiều shop mình để ý hay bị rơi khách nhất vào khung 21h tối đến 7h sáng. Khách nhắn hỏi giá hoặc hỏi còn hàng không, sáng hôm sau nhân viên mới mở máy trả lời thì khách đã sang chỗ khác mua mất. Còn dùng mấy phần mềm chatbot có sẵn thì hay bị cứng kịch bản, mỗi lần đổi giá hay hết 1 mã hàng lại phải vào sửa từng câu trả lời rất cực.
+Nhiều shop mình để ý hay bị rơi khách nhất vào khung 21h tối đến 7h sáng. Khách nhắn hỏi giá hoặc hỏi còn hàng không, sáng hôm sau mới mở máy trả lời thì khách đã sang chỗ khác mua mất. Còn dùng mấy phần mềm trả lời tự động có sẵn thì câu chữ hay bị cứng, mỗi lần đổi giá hay hết 1 món lại phải vào cài lại rất mất công.
 
-Mình vừa dựng thử 1 bộ tự động hóa nhỏ chạy nối thẳng với Google Sheets quen thuộc của shop:
-- Chủ shop chỉ cần sửa giá hoặc số lượng tồn kho trên đúng file Google Sheets hàng ngày, trợ lý AI tự đọc bảng đó để trả lời khách 24/7 theo đúng thông tin thật (không tự bịa giá).
-- Khách nào để lại số điện thoại chốt đơn, hỏi sỉ hoặc phàn nàn thì hệ thống lập tức bắn tin báo về máy chủ shop để vào xử lý ngay, không bị trôi tin.
-- Đúng 7h sáng mỗi ngày tự gửi 1 bảng tóm tắt: hôm qua chốt được bao nhiêu đơn, tổng tiền bao nhiêu, đơn nào còn treo chưa xác nhận và mã nào sắp hết kho.
+Mình vừa làm xong 1 bộ trợ lý trực tin nhắn gọn nhẹ nối thẳng với bảng tính quen thuộc của shop:
+- **Cách dùng cực dễ:** Chủ shop chỉ cần sửa giá bán hoặc số lượng hàng ngay trên đúng file bảng tính hằng ngày, trợ lý tự đọc để trả lời khách 24/7 theo đúng thông tin thật, không bao giờ báo sai giá.
+- **Không sợ trôi khách cần chốt:** Khách nào để lại số điện thoại, hỏi mua sỉ hoặc cần tư vấn riêng thì điện thoại chủ shop nhận thông báo ngay lập tức.
+- **Sáng dậy nắm gọn tình hình:** Đúng 7h sáng mỗi ngày tự gửi 1 tin tóm tắt hôm qua có bao nhiêu đơn, doanh thu bao nhiêu, đơn nào còn chờ xác nhận và món nào sắp hết kho cần nhập.
 
-Chi phí chạy máy chủ mỗi tháng chỉ khoảng tiền 2 ly cà phê. Anh chị chủ shop nào muốn xem thử luồng chạy mẫu với bảng giá bên mình cứ bình luận bên dưới, em gửi mẫu cho xem thử nhé.
+Chi phí duy trì mỗi tháng chỉ cỡ 2–3 ly cà phê. Anh chị chủ shop nào muốn nhắn thử xem trợ lý trả lời với đúng bảng giá bên mình trông ra sao cứ để lại bình luận bên dưới, em gửi mẫu cho thử nhé.
