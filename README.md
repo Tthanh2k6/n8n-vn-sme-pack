@@ -2,6 +2,12 @@
 
 Bộ 3 quy trình n8n đóng gói sẵn dành cho chủ shop, spa, homestay và doanh nghiệp nhỏ tại Việt Nam: tự động trực Fanpage 24/7 theo đúng bảng giá Google Sheets, đồng bộ đơn Zalo OA chống trùng dòng khi webhook retry, và gửi báo cáo doanh thu + cảnh báo hết hàng lúc 7h sáng hàng ngày.
 
+![Kiến trúc 3 luồng n8n + Google Sheets](assets/n8n_sme_pack_proof.png)
+
+## Minh họa hội thoại thực tế (Chatbot AI đọc bảng giá & chốt đơn)
+
+![Demo hội thoại chatbot AI tư vấn và chốt đơn](assets/demo_chatbot_hoi_thoai.jpg)
+
 ## Thành phần trong gói
 1. **`workflows/01_fanpage_ai_cskh_sheets.json`** — Chatbot AI trực Fanpage 24/7:
    - Xác thực Meta Webhook (`GET hub.challenge`).
