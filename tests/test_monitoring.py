@@ -107,3 +107,34 @@ try {
             scripts = [n["parameters"]["jsCode"] for n in wf["nodes"] if n["type"].endswith(".code")]
             result = subprocess.run(["node", "-e", "JSON.parse(require('fs').readFileSync(0, 'utf8')).forEach(s => new Function(s));"], input=json.dumps(scripts), text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_error_alert_payload_and_optional_email(self):
+        wf = self.workflow("06_error_alert.json")
+        payload = {"workflow": {"name": "Shop"}, "execution": {
+            "lastNodeExecuted": "Sheets", "error": {"message": "Permission denied"},
+            "url": "https://example.invalid/execution/123"}}
+        result = self.run_code(wf, "Dinh dang loi tieng Viet", {"input": [payload]})
+        message = result["result"][0]["json"]["message"]
+        for value in ("Shop", "Sheets", "Permission denied", "https://example.invalid/execution/123", "Lỗi"):
+            self.assertIn(value, message)
+        trigger = {"workflow": {"name": "Shop"}, "trigger": {"error": {"message": "Trigger failed", "node": {"name": "Schedule"}}}}
+        message = self.run_code(wf, "Dinh dang loi tieng Viet", {"input": [trigger]})["result"][0]["json"]["message"]
+        self.assertIn("Trigger failed", message)
+        self.assertIn("Schedule", message)
+        self.assertNotIn("undefined", message)
+        self.assertIn("result", self.run_code(wf, "Dinh dang loi tieng Viet", {"input": [{}]}))
+        email = next(n for n in wf["nodes"] if n["type"].endswith(".emailSend"))
+        self.assertTrue(email["disabled"])
+        self.assertIn("smtp", email["credentials"])
+        telegram = next(n for n in wf["nodes"] if n["type"].endswith(".telegram"))
+        self.assertIn("telegramApi", telegram["credentials"])
+        targets = {e["node"] for e in wf["connections"]["Dinh dang loi tieng Viet"]["main"][0]}
+        self.assertEqual(targets, {email["name"], telegram["name"]})
+
+    def test_zalo_dedup_preserves_new_payload_and_skips_existing(self):
+        wf = self.workflow("02_zalo_oa_order_sync_dedup.json")
+        payload = {"message_id": "evt-123", "so_dien_thoai": "'0901234567"}
+        for rows, expected in [([{}], [dict(json=payload, pairedItem={"item": 0})]), ([{"Message_ID": "evt-123"}], [])]:
+            result = self.run_code(wf, "Chong trung Message_ID", {
+                "input": rows, "nodes": {"Chuan hoa SDT VN & Tach event_id": [payload]}})
+            self.assertEqual(result["result"], expected)

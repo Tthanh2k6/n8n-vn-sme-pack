@@ -1,0 +1,113 @@
+{
+  "name": "06 - Canh bao loi workflow qua Telegram",
+  "nodes": [
+    {
+      "id": "wf6-error",
+      "name": "Nhan loi workflow",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "wf6-format",
+      "name": "Dinh dang loi tieng Viet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst execution = data.execution || {};\nconst error = execution.error || data.trigger?.error || {};\nconst workflowName = data.workflow?.name || data.workflow?.id || 'Không rõ';\nconst nodeName = execution.lastNodeExecuted || error.node?.name || 'Không rõ';\nconst message = [\n  'Cảnh báo lỗi n8n',\n  'Workflow: ' + workflowName,\n  'Node: ' + nodeName,\n  'Lỗi: ' + (error.message || 'Không có thông tin lỗi'),\n  'URL lần chạy: ' + (execution.url || 'Không có (lỗi trigger hoặc execution chưa lưu)')\n].join('\\n');\nreturn [{ json: { message } }];"
+      }
+    },
+    {
+      "name": "Canh bao Telegram",
+      "id": "wf6-telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        -80
+      ],
+      "parameters": {
+        "chatId": "={{ $env.OWNER_TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Shop Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "name": "Canh bao Email (bat thu cong)",
+      "id": "wf6-email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        140
+      ],
+      "parameters": {
+        "fromEmail": "alerts@example.invalid",
+        "toEmail": "owner@example.invalid",
+        "subject": "Canh bao loi workflow n8n",
+        "emailFormat": "text",
+        "text": "={{ $json.message }}",
+        "options": {}
+      },
+      "disabled": true,
+      "credentials": {
+        "smtp": {
+          "name": "Error Alert SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Nhan loi workflow": {
+      "main": [
+        [
+          {
+            "node": "Dinh dang loi tieng Viet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dinh dang loi tieng Viet": {
+      "main": [
+        [
+          {
+            "node": "Canh bao Telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Canh bao Email (bat thu cong)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh"
+  }
+}

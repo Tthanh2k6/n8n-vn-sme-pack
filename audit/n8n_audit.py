@@ -50,7 +50,10 @@ def audit_workflow(workflow):
         findings.append(dict(id=rule, severity=severity, node=node, message=message, fix=fix))
 
     settings = workflow.get("settings", {})
-    if not settings.get("errorWorkflow") and not any(n.get("type", "").endswith(".errorTrigger") for n in nodes):
+    error_workflow = settings.get("errorWorkflow")
+    # Export placeholders count as configured, but blank values do not.
+    has_error_workflow = isinstance(error_workflow, str) and bool(error_workflow.strip())
+    if not has_error_workflow and not any(n.get("type", "").endswith(".errorTrigger") for n in nodes):
         add("ERROR_HANDLER", "high", "(workflow)", "Chưa có workflow xử lý lỗi hoặc Error Trigger.", "Gắn errorWorkflow và thử gửi cảnh báo khi chạy lỗi.")
     if workflow.get("active") is False:
         add("INACTIVE", "med", "(workflow)", "Workflow đang tắt.", "Kiểm tra lịch chạy rồi kích hoạt nếu cần vận hành.")
@@ -62,10 +65,11 @@ def audit_workflow(workflow):
         ancestors = [by_name[n] for n in related(name, backward) if n in by_name]
         descendants = [by_name[n] for n in related(name, forward) if n in by_name]
         if kind == "webhook" and params.get("responseMode", "onReceived") == "onReceived":
-            # Explicit heuristic: verification must be reachable after this webhook.
-            verified = any(re.search(r"verif|xac minh|xác minh|doi soat|đối soát", n.get("name", "") + " " + " ".join(strings(n.get("parameters", {}))), re.I) for n in descendants)
-            if not verified:
-                add("EARLY_ACK", "high", name, "Webhook trả 200 trước xử lý, chưa thấy bước xác minh sau đó.", "Thêm đọc lại dữ liệu, đối soát kết quả và cảnh báo lỗi sau phản hồi.")
+            # Meta/Zalo need fast ACKs. A reachable dedup step plus an error
+            # workflow makes that design intentional; verification alone does not.
+            dedup = any(not n.get("disabled") and re.search(r"dedup|idempot|chong trung|chống trùng", n.get("name", "") + " " + " ".join(strings(n.get("parameters", {}))), re.I) for n in descendants)
+            if not (dedup and has_error_workflow):
+                add("EARLY_ACK", "high", name, "Webhook trả 200 trước xử lý, thiếu dedup downstream hoặc errorWorkflow.", "Giữ phản hồi nhanh cho Meta/Zalo; thêm bước idempotency/dedup sau webhook và gắn errorWorkflow để cảnh báo lỗi.")
         if kind in ("if", "switch"):
             outputs = connections.get(name, {}).get("main", [])
             if kind == "if":
@@ -94,8 +98,11 @@ def audit_workflow(workflow):
         if kind in ("scheduleTrigger", "cron") and not settings.get("timezone"):
             add("TIMEZONE", "med", name, "Lịch chạy chưa có timezone tường minh trong settings.", "Đặt settings.timezone, ví dụ Asia/Ho_Chi_Minh.")
         if kind in ("code", "function", "functionItem", "splitInBatches", "loopOverItems"):
+            # Plain field normalization/map is finite input processing, not
+            # evidence of an unbounded loop. Explicit loops remain reviewable.
+            loops = kind in ("splitInBatches", "loopOverItems") or re.search(r"\b(?:while|for)\s*(?:await\s*)?\(|\bdo\s*\{|^\s*(?:while|for)\s+.+:", text, re.M)
             bounded = re.search(r"\b(?:limit|maxIterations|maxItems|maxPages|slice)\b|\b(?:i|index|count)\s*<\s*\d+", text, re.I)
-            if not bounded:
+            if loops and not bounded:
                 add("UNBOUNDED", "low", name, "Heuristic: chưa thấy giới hạn rõ ràng cho Code/vòng lặp.", "Kiểm tra điều kiện dừng, giới hạn số mục/lần lặp và trần chi phí; batchSize không phải tổng giới hạn.")
     return findings
 

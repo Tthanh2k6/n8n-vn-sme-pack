@@ -89,15 +89,54 @@ class TestAudit(unittest.TestCase):
             wf = {"nodes": [{"name": "LLM", "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi", "parameters": {"model": model}}]}
             self.assertIn("DEPRECATED_MODEL", {f["id"] for f in self.audit(wf)})
 
-    def test_error_trigger_and_reachable_verification(self):
+    def test_error_trigger_does_not_replace_webhook_error_workflow(self):
         wf = {"nodes": [
             {"name": "Error", "type": "n8n-nodes-base.errorTrigger"},
             {"name": "Webhook", "type": "n8n-nodes-base.webhook", "parameters": {"responseMode": "onReceived"}},
             {"name": "Verify stored row", "type": "n8n-nodes-base.noOp"},
         ], "connections": {"Webhook": {"main": [[{"node": "Verify stored row"}]]}}}
-        self.assertEqual(self.audit(wf), [])
+        self.assertNotIn("ERROR_HANDLER", {f["id"] for f in self.audit(wf)})
+        self.assertIn("EARLY_ACK", {f["id"] for f in self.audit(wf)})
         wf["connections"] = {}
         self.assertIn("EARLY_ACK", {f["id"] for f in self.audit(wf)})
+
+    def test_early_ack_requires_reachable_enabled_dedup_and_error_workflow(self):
+        for handler in (None, "", "  ", "REPLACE_WITH_06_ERROR_WORKFLOW_ID"):
+            for connected in (False, True):
+                for disabled in (False, True):
+                    with self.subTest(handler=handler, connected=connected, disabled=disabled):
+                        wf = {"settings": {"errorWorkflow": handler}, "nodes": [
+                            {"name": "Zalo webhook", "type": "n8n-nodes-base.webhook"},
+                            {"name": "Dedup event", "type": "n8n-nodes-base.code", "disabled": disabled,
+                             "parameters": {"jsCode": "return [];"}},
+                        ], "connections": {"Zalo webhook": {"main": [[{"node": "Dedup event"}]]}} if connected else {}}
+                        findings = self.audit(wf)
+                        configured = bool(handler and handler.strip())
+                        self.assertEqual("ERROR_HANDLER" in {f["id"] for f in findings}, not configured)
+                        early = [f for f in findings if f["id"] == "EARLY_ACK"]
+                        self.assertEqual(bool(early), not (configured and connected and not disabled))
+                        if early:
+                            self.assertEqual(early[0]["severity"], "high")
+
+    def test_unbounded_distinguishes_mapping_from_loops(self):
+        for code, expected in [
+            ("return $input.all().map(item => ({json: {id: String(item.json.id)}}));", False),
+            ("return [{json: {phone: $input.first().json.phone.trim()}}];", False),
+            ("while (nextCursor) { nextCursor = await fetchPage(nextCursor); }", True),
+            ("for (const page of pages) { await fetchPage(page); }", True),
+            ("for (let i = 0; i < 10; i++) { await fetchPage(i); }", False),
+        ]:
+            with self.subTest(code=code):
+                wf = {"nodes": [{"name": "Code", "type": "n8n-nodes-base.code", "parameters": {"jsCode": code}}]}
+                self.assertEqual("UNBOUNDED" in {f["id"] for f in self.audit(wf)}, expected)
+        for kind in ("splitInBatches", "loopOverItems"):
+            wf = {"nodes": [{"name": "Loop", "type": "n8n-nodes-base." + kind, "parameters": {"batchSize": 10}}]}
+            self.assertIn("UNBOUNDED", {f["id"] for f in self.audit(wf)})
+
+    def test_public_workflows_have_no_high_findings(self):
+        for path in (ROOT / "workflows").glob("*.json"):
+            with self.subTest(path=path.name):
+                self.assertEqual([f for f in self.audit(json.loads(path.read_text(encoding="utf-8"))) if f["severity"] == "high"], [])
 
     def test_array_export(self):
         self.assertTrue(SCRIPT.exists())

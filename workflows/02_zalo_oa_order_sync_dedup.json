@@ -12,7 +12,10 @@
       "name": "Nhan Webhook Zalo OA",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [0, 0]
+      "position": [
+        0,
+        0
+      ]
     },
     {
       "parameters": {
@@ -22,7 +25,63 @@
       "name": "Chuan hoa SDT VN & Tach event_id",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [260, 0]
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "id": "wf2-lookup",
+      "name": "Lookup Message_ID",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        500,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHOP_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "DonHang_KhachHang",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Message_ID",
+              "lookupValue": "={{ $json.message_id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets Shop Account"
+        }
+      }
+    },
+    {
+      "id": "wf2-dedup",
+      "name": "Chong trung Message_ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const item = $('Chuan hoa SDT VN & Tach event_id').first().json;\nconst exists = $input.all().some(row => String(row.json.Message_ID || '') === item.message_id);\nif (exists) return [];\nreturn [{ json: item, pairedItem: { item: 0 } }];"
+      }
     },
     {
       "parameters": {
@@ -48,7 +107,9 @@
             "Noi_Dung": "={{ $json.noi_dung_goc }}",
             "Trang_Thai": "={{ $json.trang_thai }}"
           },
-          "matchingColumns": ["Message_ID"]
+          "matchingColumns": [
+            "Message_ID"
+          ]
         },
         "options": {}
       },
@@ -56,7 +117,10 @@
       "name": "Upsert Google Sheets (Khoa theo Message_ID)",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [540, 0],
+      "position": [
+        1020,
+        0
+      ],
       "credentials": {
         "googleSheetsOAuth2Api": {
           "name": "Google Sheets Shop Account"
@@ -79,7 +143,10 @@
       "name": "Co SDT chot don?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [800, 0]
+      "position": [
+        1280,
+        0
+      ]
     },
     {
       "parameters": {
@@ -90,7 +157,10 @@
       "name": "Bao don moi ve Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [1040, -60],
+      "position": [
+        1520,
+        -60
+      ],
       "credentials": {
         "telegramApi": {
           "name": "Telegram Shop Bot"
@@ -100,20 +170,76 @@
   ],
   "connections": {
     "Nhan Webhook Zalo OA": {
-      "main": [[{ "node": "Chuan hoa SDT VN & Tach event_id", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Chuan hoa SDT VN & Tach event_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Chuan hoa SDT VN & Tach event_id": {
-      "main": [[{ "node": "Upsert Google Sheets (Khoa theo Message_ID)", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Lookup Message_ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Upsert Google Sheets (Khoa theo Message_ID)": {
-      "main": [[{ "node": "Co SDT chot don?", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Co SDT chot don?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Co SDT chot don?": {
-      "main": [[{ "node": "Bao don moi ve Telegram", "type": "main", "index": 0 }], []]
+      "main": [
+        [
+          {
+            "node": "Bao don moi ve Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Lookup Message_ID": {
+      "main": [
+        [
+          {
+            "node": "Chong trung Message_ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chong trung Message_ID": {
+      "main": [
+        [
+          {
+            "node": "Upsert Google Sheets (Khoa theo Message_ID)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
     "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_06_ERROR_WORKFLOW_ID",
     "timezone": "Asia/Ho_Chi_Minh"
   }
 }

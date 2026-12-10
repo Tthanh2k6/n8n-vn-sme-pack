@@ -531,6 +531,7 @@
   },
   "settings": {
     "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_06_ERROR_WORKFLOW_ID",
     "timezone": "Asia/Ho_Chi_Minh"
   }
 }

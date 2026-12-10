@@ -22,7 +22,7 @@ SECRET_PATTERNS = [
 class TestN8nVnSmePack(unittest.TestCase):
     def test_01_all_workflows_valid_json_and_schema(self):
         files = sorted(WF_DIR.glob("*.json"))
-        self.assertEqual(len(files), 5, "Expected exactly 5 workflow JSON files")
+        self.assertEqual(len(files), 6, "Expected exactly 6 workflow JSON files")
         for fp in files:
             raw = fp.read_text(encoding="utf-8")
             for pat in SECRET_PATTERNS:
@@ -32,6 +32,8 @@ class TestN8nVnSmePack(unittest.TestCase):
             self.assertIn("nodes", data)
             self.assertIn("connections", data)
             self.assertEqual(data.get("settings", {}).get("timezone"), "Asia/Ho_Chi_Minh")
+            if not fp.name.startswith("06_"):
+                self.assertEqual(data["settings"]["errorWorkflow"], "REPLACE_WITH_06_ERROR_WORKFLOW_ID")
             node_names = {n["name"] for n in data["nodes"]}
             self.assertEqual(len(node_names), len(data["nodes"]), fp.name)
             self.assertGreaterEqual(len(node_names), 4)
