@@ -1,0 +1,12 @@
+{
+  "name": "Workflow cần sửa", "active": false, "settings": {},
+  "nodes": [
+    {"name": "Schedule", "type": "n8n-nodes-base.scheduleTrigger", "parameters": {}},
+    {"name": "Webhook", "type": "n8n-nodes-base.webhook", "parameters": {"responseMode": "onReceived"}},
+    {"name": "Gate", "type": "n8n-nodes-base.if", "parameters": {}},
+    {"name": "HTTP", "type": "n8n-nodes-base.httpRequest", "retryOnFail": false, "parameters": {"body": {"model": "gpt-4o-mini"}, "header": "sk-FAKEFIXTURE000000000000000000"}},
+    {"name": "Write", "type": "n8n-nodes-base.googleSheets", "parameters": {"operation": "append"}},
+    {"name": "Code", "type": "n8n-nodes-base.code", "parameters": {"jsCode": "while (true) {}"}}
+  ],
+  "connections": {"Webhook": {"main": [[{"node": "Gate"}]]}, "Gate": {"main": [[{"node": "HTTP"}], []]}, "HTTP": {"main": [[{"node": "Write"}]]}}
+}

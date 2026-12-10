@@ -1,0 +1,671 @@
+{
+  "name": "05 - Canary lead kiem tra duong nhan khach",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Cau hinh canary",
+      "id": "monitor-0",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "intakeUrl",
+              "name": "intakeUrl",
+              "value": "https://example.invalid/client-intake",
+              "type": "string"
+            },
+            {
+              "id": "waitMinutes",
+              "name": "waitMinutes",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "destination",
+              "name": "destination",
+              "value": "sheets",
+              "type": "string"
+            },
+            {
+              "id": "sheetId",
+              "name": "sheetId",
+              "value": "REPLACE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "sheetName",
+              "name": "sheetName",
+              "value": "Leads",
+              "type": "string"
+            },
+            {
+              "id": "markerColumn",
+              "name": "markerColumn",
+              "value": "Canary_ID",
+              "type": "string"
+            },
+            {
+              "id": "statusColumn",
+              "name": "statusColumn",
+              "value": "Canary_Status",
+              "type": "string"
+            },
+            {
+              "id": "checkUrl",
+              "name": "checkUrl",
+              "value": "https://example.invalid/canary-status",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Lich canary hang ngay",
+      "id": "monitor-1",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Tao lead canary",
+      "id": "monitor-2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $input.first().json;\nif (!['sheets', 'http'].includes(c.destination) || !(c.waitMinutes >= 1 && c.waitMinutes <= 1440)) throw new Error('Đích hoặc thời gian chờ canary không hợp lệ.');\nif (!/^https?:\\/\\//.test(c.intakeUrl) || c.intakeUrl.includes('example.invalid')) throw new Error('Cần cấu hình URL nhận lead thật.');\nconst marker = 'CANARY-' + Date.now();\nreturn [{json: {...c, marker, lead: {name: marker, email: 'canary@example.invalid', message: marker, [c.markerColumn]: marker, is_canary: true}}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Gui lead qua intake that",
+      "id": "monitor-3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.intakeUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.lead) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.marker }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Cho du lieu den dich",
+      "id": "monitor-4",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $('Tao lead canary').first().json.waitMinutes }}",
+        "unit": "minutes"
+      },
+      "webhookId": "canary-wait-resume"
+    },
+    {
+      "name": "Dich la Sheets?",
+      "id": "monitor-5",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition",
+              "leftValue": "={{ $('Tao lead canary').first().json.destination === 'sheets' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Tim marker trong Sheets",
+      "id": "monitor-6",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Tao lead canary').first().json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Tao lead canary').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "operation": "read",
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "={{ $('Tao lead canary').first().json.markerColumn }}",
+              "lookupValue": "={{ $('Tao lead canary').first().json.marker }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets Canary Account"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Kiem tra marker Sheets",
+      "id": "monitor-7",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Tao lead canary').first().json;\nconst row = $input.all().slice(0, 1000).find(i => i.json[c.markerColumn] === c.marker);\nreturn [{json: {marker: c.marker, found: !!row, row: row ? row.json : null}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Tim thay trong Sheets?",
+      "id": "monitor-8",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Danh dau canary da kiem tra",
+      "id": "monitor-9",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Tao lead canary').first().json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Tao lead canary').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "operation": "update",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": "={{ {[$('Tao lead canary').first().json.markerColumn]: $('Tao lead canary').first().json.marker, [$('Tao lead canary').first().json.statusColumn]: 'CANARY_OK'} }}",
+          "matchingColumns": [
+            "={{ $('Tao lead canary').first().json.markerColumn }}"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets Canary Account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Kiem tra dich HTTP",
+      "id": "monitor-10",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Tao lead canary').first().json.checkUrl }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "marker",
+              "value": "={{ $('Tao lead canary').first().json.marker }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Tim thay qua HTTP?",
+      "id": "monitor-11",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition",
+              "leftValue": "={{ $json.found === true && $json.marker === $('Tao lead canary').first().json.marker }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Canh bao canary Telegram",
+      "id": "monitor-12",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "chatId": "={{ $env.OWNER_TELEGRAM_CHAT_ID }}",
+        "text": "={{ 'Không tìm thấy lead thử ' + $('Tao lead canary').first().json.marker + ' sau ' + $('Tao lead canary').first().json.waitMinutes + ' phút. Kiểm tra luồng nhận lead và nơi lưu dữ liệu.' }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Watchdog Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "name": "Ghi nhan OK",
+      "id": "monitor-13",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const marker = $('Tao lead canary').first().json.marker;\nconsole.log('Canary OK: ' + marker);\nreturn [{json: {marker, status: 'OK', checkedAt: new Date().toISOString()}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Canh bao loi kiem tra",
+      "id": "monitor-14",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3080,
+        0
+      ],
+      "parameters": {
+        "chatId": "={{ $env.OWNER_TELEGRAM_CHAT_ID }}",
+        "text": "Canary không hoàn tất gửi, kiểm tra hoặc đánh dấu lead thử. Xem execution để xác định bước lỗi.",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Watchdog Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Lich canary hang ngay": {
+      "main": [
+        [
+          {
+            "node": "Cau hinh canary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cau hinh canary": {
+      "main": [
+        [
+          {
+            "node": "Tao lead canary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tao lead canary": {
+      "main": [
+        [
+          {
+            "node": "Gui lead qua intake that",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gui lead qua intake that": {
+      "main": [
+        [
+          {
+            "node": "Cho du lieu den dich",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cho du lieu den dich": {
+      "main": [
+        [
+          {
+            "node": "Dich la Sheets?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dich la Sheets?": {
+      "main": [
+        [
+          {
+            "node": "Tim marker trong Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Kiem tra dich HTTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tim marker trong Sheets": {
+      "main": [
+        [
+          {
+            "node": "Kiem tra marker Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiem tra marker Sheets": {
+      "main": [
+        [
+          {
+            "node": "Tim thay trong Sheets?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tim thay trong Sheets?": {
+      "main": [
+        [
+          {
+            "node": "Danh dau canary da kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao canary Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Danh dau canary da kiem tra": {
+      "main": [
+        [
+          {
+            "node": "Ghi nhan OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiem tra dich HTTP": {
+      "main": [
+        [
+          {
+            "node": "Tim thay qua HTTP?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tim thay qua HTTP?": {
+      "main": [
+        [
+          {
+            "node": "Ghi nhan OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao canary Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ghi nhan OK": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Canh bao loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh"
+  }
+}

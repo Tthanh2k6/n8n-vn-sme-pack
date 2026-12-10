@@ -13,13 +13,16 @@ SECRET_PATTERNS = [
     re.compile(r"AIza[0-9A-Za-z\-_]{30,}"),
     re.compile(r"EAAG[0-9A-Za-z]{20,}"),
     re.compile(r"\d{8,10}:AA[0-9A-Za-z_-]{30,}"),
+    re.compile(r"xox[baprs]-[A-Za-z0-9_-]{15,}"),
+    re.compile(r"Bearer\s+[A-Za-z0-9_.~-]{20,}"),
+    re.compile(r"EAA[A-Za-z0-9]{20,}"),
 ]
 
 
 class TestN8nVnSmePack(unittest.TestCase):
-    def test_01_all_three_workflows_valid_json_and_schema(self):
+    def test_01_all_workflows_valid_json_and_schema(self):
         files = sorted(WF_DIR.glob("*.json"))
-        self.assertEqual(len(files), 3, "Expected exactly 3 workflow JSON files")
+        self.assertEqual(len(files), 5, "Expected exactly 5 workflow JSON files")
         for fp in files:
             raw = fp.read_text(encoding="utf-8")
             for pat in SECRET_PATTERNS:
@@ -30,6 +33,7 @@ class TestN8nVnSmePack(unittest.TestCase):
             self.assertIn("connections", data)
             self.assertEqual(data.get("settings", {}).get("timezone"), "Asia/Ho_Chi_Minh")
             node_names = {n["name"] for n in data["nodes"]}
+            self.assertEqual(len(node_names), len(data["nodes"]), fp.name)
             self.assertGreaterEqual(len(node_names), 4)
             # Every connection source & target must exist in nodes
             for src, conn_map in data["connections"].items():

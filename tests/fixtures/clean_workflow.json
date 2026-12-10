@@ -1,0 +1,11 @@
+{
+  "name": "Workflow đã kiểm tra", "active": true,
+  "settings": {"timezone": "Asia/Ho_Chi_Minh", "errorWorkflow": "error-handler-id"},
+  "nodes": [
+    {"name": "Schedule", "type": "n8n-nodes-base.scheduleTrigger", "parameters": {}},
+    {"name": "HTTP", "type": "n8n-nodes-base.httpRequest", "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 5000, "parameters": {"url": "https://example.invalid/data"}},
+    {"name": "Lookup", "type": "n8n-nodes-base.googleSheets", "parameters": {"operation": "read"}},
+    {"name": "Write", "type": "n8n-nodes-base.googleSheets", "parameters": {"operation": "append"}}
+  ],
+  "connections": {"Schedule": {"main": [[{"node": "HTTP"}]]}, "HTTP": {"main": [[{"node": "Lookup"}]]}, "Lookup": {"main": [[{"node": "Write"}]]}}
+}

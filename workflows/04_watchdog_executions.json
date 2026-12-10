@@ -1,0 +1,536 @@
+{
+  "name": "04 - Watchdog executions va canh bao im lang",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Cau hinh watchdog",
+      "id": "monitor-0",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "watchedWorkflows",
+              "name": "watchedWorkflows",
+              "value": "[{\"id\":\"REPLACE_WORKFLOW_ID\",\"maxSilenceHours\":24}]",
+              "type": "array"
+            },
+            {
+              "id": "errorCountThreshold",
+              "name": "errorCountThreshold",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "errorRateThreshold",
+              "name": "errorRateThreshold",
+              "value": 0.2,
+              "type": "number"
+            },
+            {
+              "id": "alertChannel",
+              "name": "alertChannel",
+              "value": "telegram",
+              "type": "string"
+            },
+            {
+              "id": "emailTo",
+              "name": "emailTo",
+              "value": "owner@example.invalid",
+              "type": "string"
+            },
+            {
+              "id": "emailFrom",
+              "name": "emailFrom",
+              "value": "watchdog@example.invalid",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Lich moi 15 phut",
+      "id": "monitor-1",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Chuan bi kiem tra",
+      "id": "monitor-2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $input.first().json;\nconst watched = typeof c.watchedWorkflows === 'string' ? JSON.parse(c.watchedWorkflows) : c.watchedWorkflows;\nif (!Array.isArray(watched) || !watched.length || watched.length > 100 || watched.some(w => !w.id || w.id === 'REPLACE_WORKFLOW_ID' || !(Number(w.maxSilenceHours) > 0))) throw new Error('Cần cấu hình 1-100 workflow và số giờ im lặng hợp lệ.');\nif (!['telegram', 'email'].includes(c.alertChannel) || !Number.isFinite(c.errorCountThreshold) || c.errorCountThreshold < 0 || !Number.isFinite(c.errorRateThreshold) || c.errorRateThreshold < 0 || c.errorRateThreshold > 1) throw new Error('Cấu hình ngưỡng/kênh cảnh báo không hợp lệ.');\nconst checkAt = Date.now();\nconst s = $getWorkflowStaticData('global');\nreturn [{json: {...c, watchedWorkflows: watched, checkAt, since: s.lastCheck || checkAt - 15 * 60000}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "API workflow dang bat",
+      "id": "monitor-3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.N8N_BASE_URL.replace(/\\/$/, '') + '/api/v1/workflows?active=true&limit=100' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 100,
+              "requestInterval": 100
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "n8n Public API (X-N8N-API-KEY)"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "API executions loi",
+      "id": "monitor-4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.N8N_BASE_URL.replace(/\\/$/, '') + '/api/v1/executions?status=error&limit=100&includeData=false' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 100,
+              "requestInterval": 100
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "n8n Public API (X-N8N-API-KEY)"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "API executions thanh cong",
+      "id": "monitor-5",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.N8N_BASE_URL.replace(/\\/$/, '') + '/api/v1/executions?status=success&limit=100&includeData=false' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "cursor",
+                    "value": "={{ $response.body.nextCursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextCursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 100,
+              "requestInterval": 100
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "n8n Public API (X-N8N-API-KEY)"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Danh gia va chong trung 6h",
+      "id": "monitor-6",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Chuan bi kiem tra').first().json;\nconst s = $getWorkflowStaticData('global');\nconst now = c.checkAt;\nconst ttl = 6 * 3600000;\n// Full pagination is bounded to 100 pages; never interpret truncated history as healthy.\nfunction records(name) {\n  const pages = $(name).all().map(i => i.json);\n  if (!pages.length || pages.some(p => !Array.isArray(p.data)) || pages[pages.length - 1].nextCursor) throw new Error('Không đọc đủ dữ liệu API: ' + name + '. Kiểm tra quyền, retention và giới hạn 100 trang.');\n  return pages.flatMap(p => p.data);\n}\nconst active = new Set(records('API workflow dang bat').map(w => String(w.id)));\nconst errors = records('API executions loi');\nconst successes = records('API executions thanh cong');\nconst ended = e => Date.parse(e.stoppedAt || e.startedAt || '');\nconst inWindow = e => ended(e) > c.since && ended(e) <= now;\ns.alerts = s.alerts || {};\nfor (const [key, time] of Object.entries(s.alerts)) if (now - time >= ttl) delete s.alerts[key];\nconst out = [];\nfunction alert(id, type, message) {\n  const issue = id + ':' + type;\n  if (s.alerts[issue] !== undefined && now - s.alerts[issue] < ttl) return;\n  s.alerts[issue] = now;\n  out.push({json: {issue, message, alertChannel: c.alertChannel || 'telegram'}});\n}\nfor (const w of c.watchedWorkflows.slice(0, 100)) {\n  const id = String(w.id);\n  if (!active.has(id)) alert(id, 'inactive', 'Workflow ' + id + ' đã tắt hoặc không còn trong danh sách có quyền xem. Cần kiểm tra.');\n  const ok = successes.filter(e => String(e.workflowId) === id && ended(e) <= now);\n  const latest = ok.reduce((max, e) => Math.max(max, ended(e) || 0), 0);\n  if (active.has(id) && (!latest || now - latest > Number(w.maxSilenceHours) * 3600000)) alert(id, 'silence', 'Workflow ' + id + ' không có lần chạy thành công trong ' + w.maxSilenceHours + ' giờ.');\n  const count = new Set(errors.filter(e => String(e.workflowId) === id && inWindow(e)).map(e => e.id)).size;\n  const good = new Set(ok.filter(inWindow).map(e => e.id)).size;\n  const rate = count / Math.max(1, count + good);\n  if (count > c.errorCountThreshold || (count > 0 && rate > c.errorRateThreshold)) alert(id, 'errors', 'Workflow ' + id + ' có ' + count + ' lần lỗi từ lần kiểm tra trước; tỷ lệ lỗi ' + Math.round(rate * 100) + ' phần trăm.');\n}\n// n8n persists static data only after a successful production execution.\ns.lastCheck = now;\nreturn out;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Kenh Telegram?",
+      "id": "monitor-7",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition",
+              "leftValue": "={{ $json.alertChannel === 'telegram' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Canh bao Telegram",
+      "id": "monitor-8",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "chatId": "={{ $env.OWNER_TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Watchdog Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "name": "Canh bao Email (bat thu cong)",
+      "id": "monitor-9",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "={{ $('Cau hinh watchdog').first().json.emailFrom }}",
+        "toEmail": "={{ $('Cau hinh watchdog').first().json.emailTo }}",
+        "subject": "Canh bao workflow n8n",
+        "emailFormat": "text",
+        "text": "={{ $json.message }}",
+        "options": {}
+      },
+      "disabled": true,
+      "credentials": {
+        "smtp": {
+          "name": "Watchdog SMTP"
+        }
+      }
+    },
+    {
+      "name": "Chong trung loi kiem tra",
+      "id": "monitor-10",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const s = $getWorkflowStaticData('global');\nconst now = Date.now();\nif (s.monitorErrorAt && now - s.monitorErrorAt < 6 * 3600000) return [];\ns.monitorErrorAt = now;\nreturn [{json: {message: 'Watchdog không kiểm tra được dữ liệu. Xem execution lỗi, quyền API, cấu hình và giới hạn phân trang.'}}];"
+      }
+    },
+    {
+      "name": "Canh bao loi kiem tra",
+      "id": "monitor-11",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "chatId": "={{ $env.OWNER_TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Watchdog Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Lich moi 15 phut": {
+      "main": [
+        [
+          {
+            "node": "Cau hinh watchdog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cau hinh watchdog": {
+      "main": [
+        [
+          {
+            "node": "Chuan bi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chuan bi kiem tra": {
+      "main": [
+        [
+          {
+            "node": "API workflow dang bat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chong trung loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API workflow dang bat": {
+      "main": [
+        [
+          {
+            "node": "API executions loi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chong trung loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API executions loi": {
+      "main": [
+        [
+          {
+            "node": "API executions thanh cong",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chong trung loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API executions thanh cong": {
+      "main": [
+        [
+          {
+            "node": "Danh gia va chong trung 6h",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chong trung loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Danh gia va chong trung 6h": {
+      "main": [
+        [
+          {
+            "node": "Kenh Telegram?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chong trung loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kenh Telegram?": {
+      "main": [
+        [
+          {
+            "node": "Canh bao Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canh bao Email (bat thu cong)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chong trung loi kiem tra": {
+      "main": [
+        [
+          {
+            "node": "Canh bao loi kiem tra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh"
+  }
+}

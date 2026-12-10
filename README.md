@@ -42,3 +42,23 @@ Sơ đồ kỹ thuật của 3 luồng (dành cho người cài đặt):
 ```bash
 python -X utf8 -m unittest discover -s tests -v
 ```
+
+## Automation audit and watchdog
+
+These files support an audit and ongoing monitoring service on a client's n8n instance. Both new workflows import inactive. Configure their Set nodes and credentials before activating them.
+
+- `workflows/04_watchdog_executions.json` checks every 15 minutes for missing successful runs, errors, and watched IDs missing from the active workflow list. Set `watchedWorkflows` to an array of `{ "id": "123", "maxSilenceHours": 24 }`. An alert fires when the error count exceeds `errorCountThreshold` or errors / (errors + successes) exceeds `errorRateThreshold` for a watched workflow since the last check. The first check covers 15 minutes. Repeated issues are suppressed for six hours using workflow static data.
+- Set `N8N_BASE_URL` to the same instance's base URL. Bind a Header Auth credential with header name `X-N8N-API-KEY` to all three API nodes, plus the Telegram credential and `OWNER_TELEGRAM_CHAT_ID`. The API credential must see every watched workflow and its executions. Missing IDs can also mean deleted workflows or insufficient permissions. API requests follow cursors, with a cap of 100 pages of 100 records per endpoint; incomplete reads send an operational alert without advancing the checkpoint. Retain successful and failed executions for longer than the largest silence window and expected monitoring outage. Allow environment access for the expressions if your n8n deployment blocks it.
+- Telegram is the default alert channel. To use email, configure SMTP and the sender/recipient fields, enable the email node, and set `alertChannel` to `email`. Operational failures still use Telegram. Static data persists on successful production runs, not manual tests; keep watchdog runs from overlapping. A watchdog on the same instance cannot detect a full n8n outage. Use external uptime monitoring for that case.
+- `workflows/05_canary_lead.json` sends a daily `CANARY-<timestamp>` lead through `intakeUrl`, waits `waitMinutes`, then searches Sheets for the exact marker. Map the payload to the client's actual form/webhook contract and preserve `markerColumn` end to end. Configure the sheet ID, tab, marker column, and status column. Found rows are marked `CANARY_OK`; missing rows and request failures alert Telegram. Exclude canaries from sales actions and reporting. The POST includes an `Idempotency-Key`; the intake must honor it to make retries safe. Set `destination` to `http` for the alternative GET check: `checkUrl?marker=...` must return `{ "found": true, "marker": "CANARY-..." }`. That branch logs OK without changing Sheets. Bind credentials to the HTTP nodes if those endpoints require authentication.
+
+`audit/n8n_audit.py` uses Python 3's standard library and makes no network requests. It accepts one export, an array export, or a folder scanned recursively. Findings are heuristics, including graph-based lookup/verification checks, and need manual review. `audit/BAO_CAO_MAU.md` is the Vietnamese C1 report template and 15-item checklist. The model rule follows the [OpenAI deprecation schedule](https://developers.openai.com/api/docs/deprecations).
+
+```bash
+python -X utf8 audit/n8n_audit.py workflows/04_watchdog_executions.json
+python -X utf8 audit/n8n_audit.py workflows --out audit-report.md
+python -X utf8 audit/n8n_audit.py workflows --json --out audit-report.json
+python -X utf8 -m pytest -q
+```
+
+The tests require pytest and Node.js (for executing the workflow Code-node tests). The linter exits 0 when it produces a report, even with findings, and 2 for invalid input. Local tests do not replace an import and credential-backed smoke test on the client's n8n instance.
