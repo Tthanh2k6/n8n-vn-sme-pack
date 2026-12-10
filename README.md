@@ -2,9 +2,7 @@
 
 3 workflow n8n cho shop và doanh nghiệp nhỏ ở Việt Nam: chatbot AI trực Fanpage theo bảng giá Google Sheets, đồng bộ đơn Zalo OA không trùng dòng, báo cáo doanh thu và cảnh báo hết hàng lúc 7h sáng.
 
-![Kiến trúc 3 luồng n8n + Google Sheets](assets/n8n_sme_pack_proof.png)
-
-![Demo hội thoại chatbot AI tư vấn và chốt đơn](assets/demo_chatbot_hoi_thoai.jpg)
+![Ảnh chụp hội thoại thật với chatbot trên trang thử (dữ liệu shop mẫu)](assets/demo_chatbot_hoi_thoai.jpg)
 
 ## Cần có và cách cài
 
@@ -34,6 +32,10 @@ OWNER_TELEGRAM_CHAT_ID=<chat ID nhận thông báo đơn mới và báo cáo 7h>
 3. `workflows/03_bao_cao_7h_sang_canh_bao_ton.json`: báo cáo 07:00 sáng và cảnh báo tồn kho.
    - Chạy mỗi sáng lúc `07:00` (`Asia/Ho_Chi_Minh`).
    - Tổng hợp số đơn hôm qua, doanh thu, số đơn `CHO_XAC_NHAN` và danh sách SKU chạm `Nguong_Canh_Bao`.
+
+Sơ đồ kỹ thuật của 3 luồng (dành cho người cài đặt):
+
+![Kiến trúc 3 luồng n8n + Google Sheets](assets/n8n_sme_pack_proof.png)
 
 ## Kiểm tra tự động
 
