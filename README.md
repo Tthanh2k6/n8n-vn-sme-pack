@@ -2,7 +2,7 @@
 
 3 workflow n8n cho shop và doanh nghiệp nhỏ ở Việt Nam: chatbot AI trực Fanpage theo bảng giá Google Sheets, đồng bộ đơn Zalo OA không trùng dòng, báo cáo doanh thu và cảnh báo hết hàng lúc 7h sáng.
 
-![Ảnh chụp hội thoại thật với chatbot trên trang thử (dữ liệu shop mẫu)](assets/demo_chatbot_hoi_thoai.jpg)
+![Ảnh chụp hội thoại thử với chatbot (dữ liệu shop mẫu)](assets/demo_chatbot_hoi_thoai.jpg)
 
 ## Cần có và cách cài
 
